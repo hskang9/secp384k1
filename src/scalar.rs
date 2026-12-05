@@ -28,8 +28,17 @@ const SCALAR_HALF_N: [u64; 6] = hex_limbs(
 static SCALAR_INFO: ModInfo = ModInfo::new(&SCALAR_N);
 
 /// An integer modulo the group order `n`, always fully reduced.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+///
+/// `Debug` output is redacted. `==` is variable time; don't compare secrets
+/// with it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub struct Scalar(pub(crate) [u64; 6]);
+
+impl core::fmt::Debug for Scalar {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Scalar(..)")
+    }
+}
 
 impl Zeroize for Scalar {
     fn zeroize(&mut self) {
@@ -268,4 +277,9 @@ impl Neg for Scalar {
         }
         Self(r)
     }
+}
+
+#[cfg(test)]
+pub(crate) fn reduce_wide_for_test(t: &[u64; 12]) -> Scalar {
+    Scalar::reduce_wide(t)
 }

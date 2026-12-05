@@ -12,7 +12,10 @@ fn time(name: &str, iters: u32, mut f: impl FnMut()) {
     for _ in 0..iters {
         f();
     }
-    println!("{name:<28} {:>9.1} µs", start.elapsed().as_secs_f64() * 1e6 / iters as f64);
+    println!(
+        "{name:<28} {:>9.1} µs",
+        start.elapsed().as_secs_f64() * 1e6 / iters as f64
+    );
 }
 
 fn main() {

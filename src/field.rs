@@ -100,7 +100,7 @@ impl FieldElement {
 
     /// Returns `self * k` for a small `k` (below 2^36).
     #[inline]
-    pub fn mul_int(&self, k: u64) -> Self {
+    pub(crate) fn mul_int(&self, k: u64) -> Self {
         let mut r = [0u64; 6];
         let mut c = 0;
         for i in 0..6 {

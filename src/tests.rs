@@ -238,7 +238,6 @@ fn scalar_arithmetic() {
 #[test]
 fn split_and_wnaf() {
     let mut rng = Rng(5);
-    let n = n_big();
     let bound = BigUint::one() << 192u32;
     let mut cases = vec![Scalar::ZERO, Scalar::ONE, -Scalar::ONE, LAMBDA, -LAMBDA];
     for _ in 0..500 {
@@ -264,7 +263,6 @@ fn split_and_wnaf() {
             assert_eq!(acc, num_bigint::BigInt::from(sc_big(s)));
         }
     }
-    let _ = n;
 }
 
 /// Simple double-and-add reference using only the generic group law.
@@ -532,4 +530,111 @@ fn go_vectors() {
         }
     }
     assert_eq!(counts, [6, 6, 4, 4, 4, 4]);
+}
+
+#[test]
+fn small_inverses() {
+    // Small values and their negations end divstep batches early or run them
+    // long, and exercise the limb-dropping path of the vartime driver.
+    for i in 0..2000u64 {
+        for f in [FieldElement::from_u64(i), -FieldElement::from_u64(i)] {
+            let inv = f.invert();
+            assert!(inv == f.invert_vartime());
+            assert!(
+                inv * f
+                    == if f.is_zero() {
+                        FieldElement::ZERO
+                    } else {
+                        FieldElement::ONE
+                    }
+            );
+        }
+        for s in [Scalar::from_u64(i), -Scalar::from_u64(i)] {
+            let inv = s.invert();
+            assert_eq!(inv, s.invert_vartime());
+            assert_eq!(
+                inv * s,
+                if s.is_zero() {
+                    Scalar::ZERO
+                } else {
+                    Scalar::ONE
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn reduce_wide_limb_patterns() {
+    // Every pattern of all-zero / all-one limbs hits the largest carries each
+    // fold round can produce.
+    let n = n_big();
+    for mask in 0u32..4096 {
+        let t: [u64; 12] = core::array::from_fn(|i| if mask >> i & 1 == 1 { u64::MAX } else { 0 });
+        let got = crate::scalar::reduce_wide_for_test(&t);
+        assert_eq!(sc_big(&got), big(&t) % &n, "pattern {mask:#x}");
+    }
+}
+
+#[test]
+fn group_law_special_cases() {
+    let g = AffinePoint::GENERATOR;
+    let gj = JacobianPoint::from(&g);
+    let two = scalar_base_mult_vartime(&Scalar::from_u64(2)).to_affine();
+    // Scale a Jacobian point to a non-trivial z to exercise the full formulas.
+    let z = FieldElement::from_u64(12345);
+    let scale = |p: &JacobianPoint| JacobianPoint {
+        x: p.x * z.square(),
+        y: p.y * z.square() * z,
+        z: p.z * z,
+        infinity: p.infinity,
+    };
+    let g3 = scale(&gj);
+
+    assert_eq!(g3.add(&g3).to_affine(), two); // doubling branch
+    assert!(g3.add(&scale(&JacobianPoint::from(&g.neg()))).is_identity());
+    assert_eq!(JacobianPoint::IDENTITY.add(&g3).to_affine(), g);
+    assert_eq!(g3.add(&JacobianPoint::IDENTITY).to_affine(), g);
+    assert_eq!(g3.add_affine(&g).to_affine(), two);
+    assert!(g3.add_affine(&g.neg()).is_identity());
+    assert_eq!(g3.add_affine(&AffinePoint::IDENTITY).to_affine(), g);
+    assert!(JacobianPoint::IDENTITY.double().is_identity());
+
+    // add_affine_scaled with zscale = 1 behaves like add_affine, including
+    // its special cases.
+    let one = FieldElement::ONE;
+    assert_eq!(gj.add_affine_scaled(&g, &one).to_affine(), two);
+    assert!(gj.add_affine_scaled(&g.neg(), &one).is_identity());
+    assert_eq!(
+        JacobianPoint::IDENTITY
+            .add_affine_scaled(&g, &one)
+            .to_affine(),
+        g
+    );
+    // With zscale = s, a stored point (X, Y, Z) stands for (X, Y, Z*s).
+    let s = FieldElement::from_u64(777);
+    let stored = JacobianPoint {
+        x: gj.x * s.square(),
+        y: gj.y * s.square() * s,
+        z: FieldElement::ONE,
+        infinity: false,
+    };
+    let mut sum = stored.add_affine_scaled(&two, &s);
+    sum.z = sum.z * s;
+    let three = scalar_base_mult_vartime(&Scalar::from_u64(3)).to_affine();
+    assert_eq!(sum.to_affine(), three);
+}
+
+#[test]
+fn complete_addition_special_cases() {
+    let sum0 = crate::ct::complete_add_for_test(&[AffinePoint::GENERATOR]);
+    assert_eq!(sum0, Some(AffinePoint::GENERATOR)); // 0 + G
+    let g = AffinePoint::GENERATOR;
+    let two = scalar_base_mult_vartime(&Scalar::from_u64(2)).to_affine();
+    assert_eq!(crate::ct::complete_add_for_test(&[g, g]), Some(two)); // G + G
+    assert_eq!(crate::ct::complete_add_for_test(&[g, g, g.neg()]), Some(g)); // 2G - G
+    assert_eq!(
+        crate::ct::complete_add_for_test(&[g, g, g.neg(), g.neg()]),
+        None
+    ); // identity
 }

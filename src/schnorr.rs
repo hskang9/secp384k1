@@ -34,6 +34,7 @@ const TAG_CHALLENGE: &[u8] = b"secp384k1/challenge";
 
 /// Errors from key parsing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// The secret key is zero or not below the group order.
     InvalidSecretKey,
@@ -166,6 +167,7 @@ impl SigningKey {
     pub fn from_bytes(b: &[u8; SECRET_KEY_SIZE]) -> Result<Self, Error> {
         let (mut d, ok) = Scalar::from_bytes_checked(b);
         if !ok || d.is_zero() {
+            d.zeroize();
             return Err(Error::InvalidSecretKey);
         }
 
@@ -179,10 +181,12 @@ impl SigningKey {
         p.y.select(&neg_y, odd);
 
         let x = p.x.to_bytes();
-        Ok(Self {
+        let key = Self {
             d,
             public: VerifyingKey { point: p, x },
-        })
+        };
+        d.zeroize();
+        Ok(key)
     }
 
     /// The public key.
@@ -195,6 +199,11 @@ impl SigningKey {
     /// branch on the key or the nonce (see the crate docs for the limits of
     /// that claim). The output is not self-verified; call
     /// [`VerifyingKey::verify`] if you want fault protection.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the derived nonce is zero modulo `n`, which happens with
+    /// probability about 2^-383 (BIP340 fails in the same case).
     pub fn sign(&self, msg: &[u8], aux: Option<&[u8; 48]>) -> [u8; SIGNATURE_SIZE] {
         let aux = aux.copied().unwrap_or([0u8; 48]);
 

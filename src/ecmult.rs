@@ -190,7 +190,7 @@ impl Tables {
         let base = aff
             .chunks_exact(BASE_DIGITS)
             .map(|row| {
-                let mut r = [AffinePoint::default(); BASE_DIGITS];
+                let mut r = [AffinePoint::IDENTITY; BASE_DIGITS];
                 r.copy_from_slice(row);
                 r
             })
@@ -241,7 +241,7 @@ fn odd_multiples_global_z(p: &AffinePoint, tbl: &mut [AffinePoint; TABLE_SIZE_P]
         infinity: false,
     };
 
-    let mut jac = [JacobianPoint::default(); TABLE_SIZE_P];
+    let mut jac = [JacobianPoint::IDENTITY; TABLE_SIZE_P];
     let mut zr = [FieldElement::ZERO; TABLE_SIZE_P];
     jac[0] = JacobianPoint {
         x: p.x * dz2,
@@ -344,8 +344,8 @@ pub fn double_scalar_mult_vartime(
     let b = b.filter(|b| !b.is_zero());
     let have_p = a.is_some();
 
-    let mut tbl = [AffinePoint::default(); TABLE_SIZE_P];
-    let mut lam = [AffinePoint::default(); TABLE_SIZE_P];
+    let mut tbl = [AffinePoint::IDENTITY; TABLE_SIZE_P];
+    let mut lam = [AffinePoint::IDENTITY; TABLE_SIZE_P];
     let mut global_z = FieldElement::ONE;
     let mut split_a = None;
     if let Some(a) = a {
@@ -353,8 +353,11 @@ pub fn double_scalar_mult_vartime(
         global_z = odd_multiples_global_z(p, &mut tbl);
         // λP's table reuses the y-coordinates and scales x by BETA.
         for (l, t) in lam.iter_mut().zip(tbl.iter()) {
-            l.x = t.x * BETA;
-            l.y = t.y;
+            *l = AffinePoint {
+                x: t.x * BETA,
+                y: t.y,
+                infinity: false,
+            };
         }
     }
 
@@ -395,7 +398,7 @@ pub(crate) fn scalar_mult_plain(k: &Scalar, p: &AffinePoint) -> JacobianPoint {
     if p.infinity {
         return JacobianPoint::IDENTITY;
     }
-    let mut tbl = [AffinePoint::default(); TABLE_SIZE_P];
+    let mut tbl = [AffinePoint::IDENTITY; TABLE_SIZE_P];
     let global_z = odd_multiples_global_z(p, &mut tbl);
     let s = Stream::new(k, WINDOW_P, &tbl, false, false);
 

@@ -12,7 +12,7 @@ pub(crate) const GENERATOR_Y: FieldElement = FieldElement::from_hex(
 );
 
 /// A point in affine coordinates, or the point at infinity.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct AffinePoint {
     pub(crate) x: FieldElement,
     pub(crate) y: FieldElement,
@@ -21,7 +21,7 @@ pub struct AffinePoint {
 
 /// A point `(X/Z^2, Y/Z^3)` in Jacobian coordinates, or the point at
 /// infinity.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 pub struct JacobianPoint {
     pub(crate) x: FieldElement,
     pub(crate) y: FieldElement,
@@ -141,7 +141,11 @@ impl JacobianPoint {
         self.infinity
     }
 
-    /// Converts to affine coordinates with one variable-time inversion. The
+    /// Converts to affine coordinates.
+    ///
+    /// # Security
+    ///
+    /// Uses a variable-time inversion and branches on the identity, so the
     /// point must not depend on a secret.
     pub fn to_affine(&self) -> AffinePoint {
         if self.infinity {
@@ -158,7 +162,7 @@ impl JacobianPoint {
     }
 
     /// Returns `2 * self`. With `a = 0` this costs 3M + 4S.
-    pub fn double(&self) -> Self {
+    pub(crate) fn double(&self) -> Self {
         // A point with y = 0 would have order two; the group order is an odd
         // prime, so only infinity needs a check.
         if self.infinity {
@@ -186,7 +190,7 @@ impl JacobianPoint {
     }
 
     /// Returns `self + b` for an affine `b`, in variable time (8M + 3S).
-    pub fn add_affine(&self, b: &AffinePoint) -> Self {
+    pub(crate) fn add_affine(&self, b: &AffinePoint) -> Self {
         self.add_affine_zr(b, None)
     }
 
@@ -235,7 +239,7 @@ impl JacobianPoint {
     }
 
     /// Returns `self + b` in variable time.
-    pub fn add(&self, b: &Self) -> Self {
+    pub(crate) fn add(&self, b: &Self) -> Self {
         if self.infinity {
             return *b;
         }
@@ -333,7 +337,7 @@ impl JacobianPoint {
 /// Converts finite Jacobian points to affine with a single inversion
 /// (Montgomery's trick).
 pub(crate) fn batch_affine(input: &[JacobianPoint]) -> Vec<AffinePoint> {
-    let mut out = vec![AffinePoint::default(); input.len()];
+    let mut out = vec![AffinePoint::IDENTITY; input.len()];
     if input.is_empty() {
         return out;
     }

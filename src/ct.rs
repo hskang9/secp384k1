@@ -139,3 +139,22 @@ pub fn scalar_base_mult(k: &Scalar) -> AffinePoint {
         AffinePoint::IDENTITY
     }
 }
+
+/// Adds the points in order to the identity with the complete formula and
+/// returns the affine result (`None` for the identity).
+#[cfg(test)]
+pub(crate) fn complete_add_for_test(pts: &[AffinePoint]) -> Option<AffinePoint> {
+    let mut acc = ProjPoint::IDENTITY;
+    for p in pts {
+        acc = acc.add_mixed_complete(p);
+    }
+    if acc.z.is_zero() {
+        return None;
+    }
+    let zi = acc.z.invert();
+    Some(AffinePoint {
+        x: (acc.x * zi).normalize(),
+        y: (acc.y * zi).normalize(),
+        infinity: false,
+    })
+}
