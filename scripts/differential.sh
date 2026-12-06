@@ -8,8 +8,8 @@
 #
 #   scripts/differential.sh [cases-per-kind] [seed]
 #
-# Needs git, Go 1.22+ and cargo. UPSTREAM_REV defaults to the commit the
-# port was made from; set UPSTREAM_REV=HEAD to compare against the latest.
+# Needs git, Go 1.22+ and cargo. UPSTREAM_REV defaults to a pinned reference
+# commit; set UPSTREAM_REV=HEAD to compare against the latest.
 set -euo pipefail
 
 N="${1:-10000}"
@@ -23,7 +23,7 @@ git clone -q https://github.com/Roasbeef/secp384k1.git "$WORK/go"
 git -C "$WORK/go" checkout -q "$REV"
 cp "$ROOT/tests/differential/diffgen_test.go" "$WORK/go/"
 
-echo "upstream $(git -C "$WORK/go" rev-parse --short HEAD), $N cases per kind, seed $SEED"
+echo "go reference $(git -C "$WORK/go" rev-parse --short HEAD), $N cases per kind, seed $SEED"
 (cd "$WORK/go" && DIFF_OUT="$WORK/cases.txt" DIFF_N="$N" DIFF_SEED="$SEED" \
     go test -run '^TestDiffGen$' -count=1 -timeout 30m .)
 

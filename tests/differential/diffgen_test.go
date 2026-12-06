@@ -1,4 +1,4 @@
-// Differential-test generator for the Rust port.
+// Differential-test generator for the Rust crate.
 //
 // This file is copied into a checkout of github.com/roasbeef/secp384k1 by
 // scripts/differential.sh. It draws random and edge-case inputs, runs them
