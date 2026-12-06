@@ -1,0 +1,20 @@
+[package]
+name = "secp384k1"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+description = "A 384-bit analogue of secp256k1 (y^2 = x^3 + 7) with GLV endomorphism, safegcd inversion and BIP340-style Schnorr signatures"
+repository = "https://github.com/hskang9/secp384k1"
+readme = "README.md"
+keywords = ["elliptic-curve", "cryptography", "secp384k1", "schnorr", "glv"]
+categories = ["cryptography"]
+exclude = ["/.omc", "/.github"]
+
+[dependencies]
+sha2 = { version = "0.10", default-features = false }
+zeroize = { version = "1", default-features = false }
+
+[dev-dependencies]
+num-bigint = "0.4"
+num-traits = "0.2"
