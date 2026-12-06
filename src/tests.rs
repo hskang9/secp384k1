@@ -638,3 +638,146 @@ fn complete_addition_special_cases() {
         None
     ); // identity
 }
+
+/// Replays the cases written by `tests/differential/diffgen_test.go` (run
+/// through `scripts/differential.sh`) and requires byte-identical results
+/// to the Go implementation. Ignored by default because it needs the file
+/// named by `SECP384K1_DIFF_VECTORS`.
+#[test]
+#[ignore]
+fn differential_vs_go() {
+    let path = std::env::var("SECP384K1_DIFF_VECTORS")
+        .expect("set SECP384K1_DIFF_VECTORS to the generator's output");
+    let data = std::fs::read_to_string(&path).unwrap();
+
+    fn fe(f: &FieldElement) -> String {
+        hex(&f.to_bytes())
+    }
+    fn sc(s: &Scalar) -> String {
+        hex(&s.to_bytes())
+    }
+    fn hex(b: &[u8]) -> String {
+        b.iter().map(|x| format!("{x:02x}")).collect()
+    }
+    fn pt(p: &AffinePoint) -> String {
+        if p.is_identity() {
+            "INF INF".into()
+        } else {
+            format!("{} {}", fe(&p.x()), fe(&p.y()))
+        }
+    }
+    fn jpt(p: &JacobianPoint) -> String {
+        pt(&p.to_affine())
+    }
+
+    let mut cases = std::collections::BTreeMap::<&str, usize>::new();
+    let mut failures = Vec::new();
+    for (lineno, line) in data.lines().enumerate() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let got: String = match f[0] {
+            "FIELD" => {
+                let (a, oka) = FieldElement::from_bytes_checked(&hex48(f[1]));
+                let (b, okb) = FieldElement::from_bytes_checked(&hex48(f[2]));
+                let inv = a.invert();
+                assert_eq!(inv, a.invert_vartime(), "line {}", lineno + 1);
+                let rt = a.sqrt().map_or("-".into(), |r| fe(&r));
+                format!(
+                    "{oka} {okb} {} {} {} {} {} {} {rt}",
+                    fe(&(a + b)),
+                    fe(&(a - b)),
+                    fe(&(a * b)),
+                    fe(&a.square()),
+                    fe(&-a),
+                    fe(&inv)
+                )
+            }
+            "SCALAR" => {
+                let (a, oka) = Scalar::from_bytes_checked(&hex48(f[1]));
+                let (b, okb) = Scalar::from_bytes_checked(&hex48(f[2]));
+                let inv = a.invert();
+                assert_eq!(inv, a.invert_vartime(), "line {}", lineno + 1);
+                format!(
+                    "{oka} {okb} {} {} {} {} {} {} {}",
+                    sc(&(a + b)),
+                    sc(&(a - b)),
+                    sc(&(a * b)),
+                    sc(&a.square()),
+                    sc(&-a),
+                    sc(&inv),
+                    a.is_high()
+                )
+            }
+            "BASE" => {
+                let k = Scalar::from_bytes_reduced(&hex48(f[1]));
+                let (p, nonzero) = scalar_base_mult_ct(&k);
+                let ct = if nonzero { pt(&p) } else { "INF INF".into() };
+                assert_eq!(pt(&crate::scalar_base_mult(&k)), ct);
+                format!("{} {ct}", jpt(&scalar_base_mult_vartime(&k)))
+            }
+            "MULTS" => {
+                let [m, k, a, b] = [1, 2, 3, 4].map(|i| Scalar::from_bytes_reduced(&hex48(f[i])));
+                let p = scalar_base_mult_vartime(&m).to_affine();
+                let (k1, k2, n1, n2) = split_lambda(&k);
+                format!(
+                    "{} {} {} {} {} {n1} {} {n2}",
+                    jpt(&scalar_mult_vartime(&k, &p)),
+                    jpt(&double_scalar_mult_vartime(Some(&a), &p, Some(&b))),
+                    jpt(&double_scalar_mult_vartime(Some(&a), &p, None)),
+                    jpt(&double_scalar_mult_vartime(None, &p, Some(&b))),
+                    sc(&k1),
+                    sc(&k2)
+                )
+            }
+            "LIFT" => {
+                let (x, _) = FieldElement::from_bytes_checked(&hex48(f[1]));
+                let odd = f[2] == "true";
+                let y = AffinePoint::lift_x(&x, odd).map_or("-".into(), |p| fe(&p.y()));
+                format!("{} {y}", f[2])
+            }
+            "KEY" => SigningKey::from_bytes(&hex48(f[1]))
+                .map_or("-".into(), |k| hex(&k.verifying_key().to_bytes())),
+            "PARSE" => VerifyingKey::from_bytes(&hex48(f[1])).is_ok().to_string(),
+            "SIG" => {
+                let key = SigningKey::from_bytes(&hex48(f[1])).unwrap();
+                let msg = hexv(&f[2][1..]);
+                let aux = (f[3] != "-").then(|| hex48(f[3]));
+                format!(
+                    "{} {} {}",
+                    f[3],
+                    hex(&key.verifying_key().to_bytes()),
+                    hex(&key.sign(&msg, aux.as_ref()))
+                )
+            }
+            "VERIFY" => {
+                let msg = hexv(&f[2][1..]);
+                let sig: [u8; 96] = hexv(f[3]).try_into().unwrap();
+                VerifyingKey::from_bytes(&hex48(f[1]))
+                    .is_ok_and(|pk| pk.verify(&msg, &sig))
+                    .to_string()
+            }
+            other => panic!("unknown case kind {other}"),
+        };
+
+        // Each kind's expected outputs follow a fixed number of input fields.
+        let inputs = match f[0] {
+            "FIELD" | "SCALAR" => 3,
+            "MULTS" => 5,
+            "SIG" => 3,
+            "LIFT" => 2,
+            "VERIFY" => 4,
+            _ => 2,
+        };
+        let want = f[inputs..].join(" ");
+        *cases.entry(f[0]).or_default() += 1;
+        if got != want {
+            failures.push(format!("line {}: {line}\n  rust: {got}", lineno + 1));
+        }
+    }
+
+    eprintln!("differential cases: {cases:?}");
+    for msg in failures.iter().take(10) {
+        eprintln!("{msg}");
+    }
+    assert!(failures.is_empty(), "{} mismatches with Go", failures.len());
+    assert!(cases.values().sum::<usize>() > 0, "no cases in {path}");
+}

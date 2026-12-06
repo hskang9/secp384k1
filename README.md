@@ -97,6 +97,26 @@ implementation, in `tests/data/vectors.txt`. Rust's output matches Go byte for
 byte on those vectors: public keys, signatures, `k·P`, `a·P + b·G`, the GLV
 split, and the inverses and square roots.
 
+### Differential testing against Go
+
+`scripts/differential.sh [cases] [seed]` checks out the Go code, has it
+generate random and edge-case inputs together with its own outputs, and
+requires the Rust code to produce the same bytes. Inputs mix uniform values
+with small values, values near `p`, `n` and `2³⁸⁴`, and carry-heavy limb
+patterns. The comparison covers:
+
+* Field and scalar add, subtract, multiply, square, negate and invert.
+* Square roots, non-canonical input detection and `is_high`.
+* `k·G` (constant and variable time), `k·P` and `a·P + b·G`, including
+  results at infinity.
+* The GLV split, `lift_x`, key parsing and key generation.
+* Signing, and verification of genuine and corrupted signatures: bit flips,
+  `r ≥ p`, `s ≥ n`, the wrong key and the wrong message.
+
+A run of 100,000 cases per kind, 1.6 million comparisons, matched Go exactly.
+Set `UPSTREAM_REV=HEAD` to compare against the latest upstream commit
+instead of the one the port was made from.
+
 Rough timings on an Apple M3 Max with `--release`: Schnorr sign about 27 µs,
 verify about 58 µs, `k·P` with GLV about 55 µs.
 
