@@ -5,14 +5,13 @@
 //! cofactor one, and the same cheap endomorphism `(x, y) → (βx, y)` that
 //! libsecp256k1 uses for its GLV speedup.
 //!
-//! This is a Rust port of the Go implementation at
-//! <https://github.com/Roasbeef/secp384k1>, which also contains the curve
-//! search, parameter verification and Lean proofs.
+//! The curve search, parameter verification and Lean proofs live in the
+//! research repository at <https://github.com/Roasbeef/secp384k1>.
 //!
 //! ## ⚠️ Warning
 //!
-//! SEC 2 never defined a `secp384k1`; the name and parameters come from the
-//! upstream project and have had no outside review. The Schnorr scheme is
+//! SEC 2 never defined a `secp384k1`; the name and parameters come from a
+//! research project and have had no outside review. The Schnorr scheme is
 //! not a standard. The signing path is *written* to be constant time but has
 //! not been measured. **Don't use this for real keys.**
 //!
